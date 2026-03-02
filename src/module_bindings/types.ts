@@ -10,6 +10,21 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
+export const GameState = __t.object("GameState", {
+  id: __t.u64(),
+  phase: __t.string(),
+  roundNumber: __t.u64(),
+  roundEndsAt: __t.option(__t.timestamp()),
+  scoreboardEndsAt: __t.option(__t.timestamp()),
+});
+export type GameState = __Infer<typeof GameState>;
+
+export const LobbyTransitionJob = __t.object("LobbyTransitionJob", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+});
+export type LobbyTransitionJob = __Infer<typeof LobbyTransitionJob>;
+
 export const Message = __t.object("Message", {
   sender: __t.identity(),
   sent: __t.timestamp(),
@@ -26,6 +41,15 @@ export const Player = __t.object("Player", {
   alive: __t.bool(),
   invulnUntil: __t.option(__t.timestamp()),
   name: __t.option(__t.string()),
+  weaponType: __t.string(),
+  lastShotAt: __t.option(__t.timestamp()),
+  kills: __t.i32(),
+  deaths: __t.i32(),
+  ready: __t.bool(),
+  fillColor: __t.i32(),
+  strokeColor: __t.i32(),
+  strokeWidth: __t.f32(),
+  accentLineCount: __t.i32(),
 });
 export type Player = __Infer<typeof Player>;
 
@@ -35,6 +59,12 @@ export const RespawnJob = __t.object("RespawnJob", {
   identity: __t.identity(),
 });
 export type RespawnJob = __Infer<typeof RespawnJob>;
+
+export const RoundEndJob = __t.object("RoundEndJob", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+});
+export type RoundEndJob = __Infer<typeof RoundEndJob>;
 
 export const SpawnPoint = __t.object("SpawnPoint", {
   id: __t.u64(),

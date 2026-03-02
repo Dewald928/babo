@@ -3,6 +3,7 @@ import Phaser from "phaser";
 import { useSpacetimeDB, useTable, useReducer } from "spacetimedb/react";
 import { tables, reducers } from "./module_bindings";
 import type { Identity } from "spacetimedb";
+import { getWeaponMaxRange } from "./weaponRanges";
 
 const WORLD_WIDTH = 1000;
 const WORLD_HEIGHT = 1000;
@@ -13,12 +14,31 @@ const GUN_LENGTH = 28;
 const MOVE_RATE = 8;
 const SEND_INTERVAL_MS = 80;
 const BULLET_SPEED = 24;
-const BULLET_MAX_DIST = 400;
 const BULLET_RADIUS = 4;
+const SHOTGUN_PELLETS = 7;
+const SHOTGUN_SPREAD_RAD = 0.52;
+const SNIPER_RADIUS = 6;
+
+// Client-side fire rate (ms) for hold-to-fire throttle; must be >= server cooldowns
+const SHOTGUN_COOLDOWN_MS = 700;
+const MACHINE_GUN_COOLDOWN_MS = 100;
+const SNIPER_COOLDOWN_MS = 2000;
 
 function getIdentityKey(identity: Identity): string {
   return identity.toHexString();
 }
+
+function pointInRect(px: number, py: number, rx: number, ry: number, rw: number, rh: number): boolean {
+  return px >= rx && px <= rx + rw && py >= ry && py <= ry + rh;
+}
+
+function pointInCircle(px: number, py: number, cx: number, cy: number, r: number): boolean {
+  const dx = px - cx;
+  const dy = py - cy;
+  return dx * dx + dy * dy <= r * r;
+}
+
+export type WeaponType = "shotgun" | "machine_gun" | "sniper";
 
 export type GameData = {
   players: Array<{
@@ -30,6 +50,12 @@ export type GameData = {
     alive: boolean;
     invulnUntil?: { microsSinceUnixEpoch: bigint };
     name?: string;
+    weaponType: string;
+    lastShotAt?: { microsSinceUnixEpoch: bigint };
+    fillColor?: number;
+    strokeColor?: number;
+    strokeWidth?: number;
+    accentLineCount?: number;
   }>;
   walls: Array<{
     id: bigint;
@@ -52,15 +78,33 @@ interface BulletState {
   vx: number;
   vy: number;
   distRemaining: number;
+  ownerKey?: string;
 }
+
+interface SplatState {
+  graphics: Phaser.GameObjects.Graphics;
+  createdAt: number;
+  attachedPlayerKey?: string;
+  offsetX?: number;
+  offsetY?: number;
+}
+
+const SPLAT_LIFETIME_MS = 2500;
+const BULLET_HIT_RADIUS = 6; // use for collision (slightly larger than visual for responsiveness)
 
 class GameScene extends Phaser.Scene {
   declare getData: () => GameData;
   declare players: Map<string, Phaser.GameObjects.Arc>;
   declare guns: Map<string, Phaser.GameObjects.Graphics>;
+  declare playerDecor: Map<string, Phaser.GameObjects.Graphics>;
   declare bullets: BulletState[];
+  declare splats: SplatState[];
   declare walls: Phaser.GameObjects.Rectangle[];
   declare lastSendTime: number;
+  declare isFiring: boolean;
+  declare lastClientShotTime: number;
+  declare lastLocalHp: number | undefined;
+  declare lastShotAtByPlayer: Map<string, bigint>;
   declare keys: {
     w: Phaser.Input.Keyboard.Key;
     a: Phaser.Input.Keyboard.Key;
@@ -76,9 +120,15 @@ class GameScene extends Phaser.Scene {
     this.getData = data.getData;
     this.players = new Map();
     this.guns = new Map();
+    this.playerDecor = new Map();
     this.bullets = [];
+    this.splats = [];
     this.walls = [];
     this.lastSendTime = 0;
+    this.isFiring = false;
+    this.lastClientShotTime = 0;
+    this.lastLocalHp = undefined;
+    this.lastShotAtByPlayer = new Map();
     this.keys = {
       w: this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.W),
       a: this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.A),
@@ -100,31 +150,145 @@ class GameScene extends Phaser.Scene {
     );
     bg.setDepth(-1);
 
-    this.input.on("pointerdown", this.handleShoot, this);
+    this.input.on("pointerdown", this.handlePointerDown, this);
+    this.input.on("pointerup", this.handlePointerUp, this);
   }
 
-  handleShoot() {
+  getWeaponCooldownMs(weaponType: string): number {
+    switch (weaponType) {
+      case "shotgun":
+        return SHOTGUN_COOLDOWN_MS;
+      case "sniper":
+        return SNIPER_COOLDOWN_MS;
+      default:
+        return MACHINE_GUN_COOLDOWN_MS;
+    }
+  }
+
+  handlePointerDown() {
+    this.isFiring = true;
+    this.tryShoot();
+  }
+
+  handlePointerUp() {
+    this.isFiring = false;
+  }
+
+  tryShoot() {
     const d = this.getData?.();
     if (!d) return;
     const local = d.players.find(
       (p) => d.localIdentity && p.identity.isEqual(d.localIdentity),
     );
     if (!local?.alive) return;
-    d.shoot().catch(() => {});
-    this.spawnBullet(local.x, local.y, local.rotation);
+    const weaponType = (local.weaponType || "machine_gun") as WeaponType;
+    const cooldownMs = this.getWeaponCooldownMs(weaponType);
+    const ownerKey = getIdentityKey(local.identity);
+    const now = Date.now();
+    if (now - this.lastClientShotTime < cooldownMs) return;
+    this.lastClientShotTime = now;
+    d.shoot({}).catch(() => {});
+    this.spawnShot(weaponType, local.x, local.y, local.rotation, ownerKey);
   }
 
-  spawnBullet(x: number, y: number, rotation: number) {
-    const vx = Math.cos(rotation) * BULLET_SPEED;
-    const vy = Math.sin(rotation) * BULLET_SPEED;
-    const circle = this.add.circle(x, y, BULLET_RADIUS, 0xf6e05e, 1);
-    circle.setDepth(2);
-    this.bullets.push({
-      circle,
-      vx,
-      vy,
-      distRemaining: BULLET_MAX_DIST,
+  handleShoot() {
+    this.tryShoot();
+  }
+
+  spawnWallSplat(x: number, y: number) {
+    const g = this.add.graphics();
+    g.setDepth(1.8);
+    const base = 8 + Math.random() * 6;
+    const color = 0x4a5568 + Math.floor(Math.random() * 0x222222);
+    g.fillStyle(color, 0.9);
+    g.fillCircle(0, 0, base);
+    g.fillStyle(0x2d3748, 0.6);
+    g.fillCircle(-3, -2, base * 0.5);
+    g.setPosition(x, y);
+    this.splats.push({ graphics: g, createdAt: Date.now() });
+  }
+
+  spawnBloodSplat(
+    x: number,
+    y: number,
+    playerKey: string,
+    playerX: number,
+    playerY: number,
+  ) {
+    const g = this.add.graphics();
+    g.setDepth(1.8);
+    const mainR = 6 + Math.random() * 8;
+    g.fillStyle(0x991b1b, 0.95);
+    g.fillCircle(0, 0, mainR);
+    for (let i = 0; i < 4; i++) {
+      const a = (Math.PI * 2 * i) / 4 + Math.random();
+      const r = 3 + Math.random() * 5;
+      const ox = Math.cos(a) * (mainR * 0.6);
+      const oy = Math.sin(a) * (mainR * 0.6);
+      g.fillStyle(0xdc2626, 0.85);
+      g.fillCircle(ox, oy, r);
+    }
+    g.fillStyle(0x7f1d1d, 0.7);
+    g.fillCircle(2, 1, mainR * 0.4);
+    g.setPosition(x, y);
+    this.splats.push({
+      graphics: g,
+      createdAt: Date.now(),
+      attachedPlayerKey: playerKey,
+      offsetX: x - playerX,
+      offsetY: y - playerY,
     });
+  }
+
+  spawnShot(
+    weaponType: WeaponType,
+    x: number,
+    y: number,
+    rotation: number,
+    ownerKey?: string,
+  ) {
+    const maxRange = getWeaponMaxRange(weaponType);
+    if (weaponType === "shotgun") {
+      for (let i = 0; i < SHOTGUN_PELLETS; i++) {
+        const spread = (Math.random() - 0.5) * 2 * SHOTGUN_SPREAD_RAD;
+        const angle = rotation + spread;
+        const vx = Math.cos(angle) * BULLET_SPEED;
+        const vy = Math.sin(angle) * BULLET_SPEED;
+        const circle = this.add.circle(x, y, 3, 0xed8936, 1);
+        circle.setDepth(2);
+        this.bullets.push({
+          circle,
+          vx,
+          vy,
+          distRemaining: maxRange,
+          ownerKey,
+        });
+      }
+    } else if (weaponType === "sniper") {
+      const vx = Math.cos(rotation) * (BULLET_SPEED * 0.7);
+      const vy = Math.sin(rotation) * (BULLET_SPEED * 0.7);
+      const circle = this.add.circle(x, y, SNIPER_RADIUS, 0x63b3ed, 1);
+      circle.setDepth(2);
+      this.bullets.push({
+        circle,
+        vx,
+        vy,
+        distRemaining: maxRange,
+        ownerKey,
+      });
+    } else {
+      const vx = Math.cos(rotation) * BULLET_SPEED;
+      const vy = Math.sin(rotation) * BULLET_SPEED;
+      const circle = this.add.circle(x, y, BULLET_RADIUS, 0xf6e05e, 1);
+      circle.setDepth(2);
+      this.bullets.push({
+        circle,
+        vx,
+        vy,
+        distRemaining: maxRange,
+        ownerKey,
+      });
+    }
   }
 
   update() {
@@ -137,6 +301,7 @@ class GameScene extends Phaser.Scene {
       moveInput,
       walls: wallRows,
     } = data;
+    const localKey = localIdentity ? getIdentityKey(localIdentity) : null;
 
     if (wallRows.length > 0 && this.walls.length === 0) {
       wallRows.forEach((w) => {
@@ -166,26 +331,52 @@ class GameScene extends Phaser.Scene {
           gun.destroy();
           this.guns.delete(key);
         }
+        const decor = this.playerDecor.get(key);
+        if (decor) {
+          decor.destroy();
+          this.playerDecor.delete(key);
+        }
       }
     });
 
     playerRows.forEach((p) => {
       const key = getIdentityKey(p.identity);
+      const fillColor = p.alive ? (p.fillColor ?? 0x38b2ac) : 0x718096;
+      const strokeColor = p.strokeColor ?? 0x2c7a7b;
+      const strokeWidth = p.strokeWidth ?? 2;
+      const accentLineCount = Math.min(8, Math.max(0, p.accentLineCount ?? 0));
+
       let circle = this.players.get(key);
       if (!circle) {
-        circle = this.add.circle(
-          p.x,
-          p.y,
-          PLAYER_RADIUS,
-          p.alive ? 0x38b2ac : 0x718096,
-          1,
-        );
+        circle = this.add.circle(p.x, p.y, PLAYER_RADIUS, fillColor, 1);
         circle.setDepth(1);
         this.players.set(key, circle);
       }
       circle.setPosition(p.x, p.y);
-      circle.setFillStyle(p.alive ? 0x38b2ac : 0x718096, 1);
+      circle.setFillStyle(fillColor, 1);
       circle.setRotation(p.rotation);
+
+      let decor = this.playerDecor.get(key);
+      if (!decor) {
+        decor = this.add.graphics();
+        decor.setDepth(1.2);
+        this.playerDecor.set(key, decor);
+      }
+      decor.clear();
+      decor.setPosition(p.x, p.y);
+      if (strokeWidth > 0) {
+        decor.lineStyle(strokeWidth, strokeColor, 1);
+        decor.strokeCircle(0, 0, PLAYER_RADIUS);
+      }
+      if (accentLineCount > 0) {
+        decor.lineStyle(2, strokeColor, 0.8);
+        for (let i = 0; i < accentLineCount; i++) {
+          const angle = (Math.PI * 2 * i) / accentLineCount + p.rotation;
+          const ex = Math.cos(angle) * PLAYER_RADIUS;
+          const ey = Math.sin(angle) * PLAYER_RADIUS;
+          decor.lineBetween(0, 0, ex, ey);
+        }
+      }
 
       const tipX = p.x + Math.cos(p.rotation) * GUN_LENGTH;
       const tipY = p.y + Math.sin(p.rotation) * GUN_LENGTH;
@@ -196,9 +387,31 @@ class GameScene extends Phaser.Scene {
         this.guns.set(key, gun);
       }
       gun.clear();
-      gun.lineStyle(5, p.alive ? 0x2c7a7b : 0x4a5568, 1);
+      gun.setPosition(0, 0);
+      gun.lineStyle(5, p.alive ? (p.strokeColor ?? 0x2c7a7b) : 0x4a5568, 1);
       gun.lineBetween(p.x, p.y, tipX, tipY);
+
+      // Spawn visible bullets for other players when we see their lastShotAt advance.
+      const shotTs = p.lastShotAt?.microsSinceUnixEpoch;
+      if (localKey && key !== localKey && shotTs !== undefined) {
+        const lastSeen = this.lastShotAtByPlayer.get(key) ?? 0n;
+        if (shotTs > lastSeen) {
+          const wt = (p.weaponType || "machine_gun") as WeaponType;
+          this.spawnShot(wt, p.x, p.y, p.rotation, key);
+          this.lastShotAtByPlayer.set(key, shotTs);
+        }
+      }
     });
+
+    // Reposition any blood splats attached to players so they move with them.
+    for (const s of this.splats) {
+      if (!s.attachedPlayerKey) continue;
+      const circle = this.players.get(s.attachedPlayerKey);
+      if (!circle) continue;
+      const ox = s.offsetX ?? 0;
+      const oy = s.offsetY ?? 0;
+      s.graphics.setPosition(circle.x + ox, circle.y + oy);
+    }
 
     for (let i = this.bullets.length - 1; i >= 0; i--) {
       const b = this.bullets[i];
@@ -206,12 +419,50 @@ class GameScene extends Phaser.Scene {
       const dy = b.vy;
       const step = Math.sqrt(dx * dx + dy * dy) || 1;
       const travel = Math.min(step, b.distRemaining);
+      const prevX = b.circle.x;
+      const prevY = b.circle.y;
       b.circle.x += (dx / step) * travel;
       b.circle.y += (dy / step) * travel;
       b.distRemaining -= travel;
-      if (b.distRemaining <= 0) {
+      const bx = b.circle.x;
+      const by = b.circle.y;
+
+      let hit = false;
+      for (const w of wallRows) {
+        if (pointInRect(bx, by, w.x, w.y, w.width, w.height)) {
+          this.spawnWallSplat(bx, by);
+          hit = true;
+          break;
+        }
+      }
+      if (!hit) {
+        for (const p of playerRows) {
+          if (!p.alive) continue;
+          const key = getIdentityKey(p.identity);
+          // Do not collide the bullet with its own owner; avoids self-hits at muzzle.
+          if (b.ownerKey && b.ownerKey === key) continue;
+          if (pointInCircle(bx, by, p.x, p.y, PLAYER_RADIUS + BULLET_HIT_RADIUS)) {
+            this.spawnBloodSplat(bx, by, key, p.x, p.y);
+            if (localIdentity && p.identity.isEqual(localIdentity)) {
+              this.cameras.main.shake(80, 0.004);
+            }
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (hit || b.distRemaining <= 0) {
         b.circle.destroy();
         this.bullets.splice(i, 1);
+      }
+    }
+
+    const nowMs = Date.now();
+    for (let i = this.splats.length - 1; i >= 0; i--) {
+      const s = this.splats[i];
+      if (nowMs - s.createdAt > SPLAT_LIFETIME_MS) {
+        s.graphics.destroy();
+        this.splats.splice(i, 1);
       }
     }
 
@@ -220,8 +471,21 @@ class GameScene extends Phaser.Scene {
       : null;
     if (localPlayer && localPlayer.alive) {
       const circle = this.players.get(getIdentityKey(localPlayer.identity));
-      if (circle) this.cameras.main.startFollow(circle, true, 0.1, 0.1);
+      if (circle) {
+        this.cameras.main.startFollow(circle, true, 0.1, 0.1);
+        const key = getIdentityKey(localPlayer.identity);
+        // If our HP dropped since last frame, spawn a blood splat on us.
+        if (this.lastLocalHp !== undefined && localPlayer.hp < this.lastLocalHp) {
+          this.spawnBloodSplat(circle.x, circle.y, key, circle.x, circle.y);
+          this.cameras.main.shake(100, 0.006);
+        }
+      }
+      this.lastLocalHp = localPlayer.hp;
+    } else {
+      this.lastLocalHp = undefined;
     }
+
+    if (this.isFiring && localPlayer?.alive) this.tryShoot();
 
     const now = Date.now();
     if (now - this.lastSendTime >= SEND_INTERVAL_MS && localPlayer?.alive) {

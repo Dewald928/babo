@@ -19,4 +19,13 @@ export default __t.row({
   alive: __t.bool(),
   invulnUntil: __t.option(__t.timestamp()).name("invuln_until"),
   name: __t.option(__t.string()),
+  weaponType: __t.string().name("weapon_type"),
+  lastShotAt: __t.option(__t.timestamp()).name("last_shot_at"),
+  kills: __t.i32(),
+  deaths: __t.i32(),
+  ready: __t.bool(),
+  fillColor: __t.i32().name("fill_color"),
+  strokeColor: __t.i32().name("stroke_color"),
+  strokeWidth: __t.f32().name("stroke_width"),
+  accentLineCount: __t.i32().name("accent_line_count"),
 });

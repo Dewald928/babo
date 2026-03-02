@@ -32,6 +32,28 @@
   margin: 0;
 }
 
+.menu-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0.5rem 0;
+}
+
+.menu-name label {
+  font-size: 14px;
+  color: #e2e8f0;
+}
+
+.menu-name input {
+  padding: 6px 10px;
+  font-size: 14px;
+  border: 1px solid #4a5568;
+  border-radius: 4px;
+  background: #2d3748;
+  color: #e2e8f0;
+  min-width: 140px;
+}
+
 .menu-play {
   margin-top: 0.5rem;
   padding: 0.75rem 2rem;
@@ -95,4 +117,128 @@
 
 .hud-dead {
   color: #fc8181;
+}
+
+.weapon-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  pointer-events: auto;
+}
+
+.weapon-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+  background: #4a5568;
+  color: #e2e8f0;
+  border: 1px solid #718096;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.weapon-btn:hover {
+  background: #2d3748;
+}
+
+.lobby-overlay,
+.scoreboard-overlay {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(26, 32, 44, 0.95);
+  border: 1px solid #4a5568;
+  border-radius: 8px;
+  padding: 20px;
+  min-width: 280px;
+  color: #e2e8f0;
+  pointer-events: auto;
+}
+
+.lobby-overlay h2,
+.scoreboard-overlay h2 {
+  margin: 0 0 12px 0;
+  font-size: 1.25rem;
+}
+
+.lobby-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.lobby-name label {
+  color: #e2e8f0;
+}
+
+.lobby-name input {
+  padding: 4px 8px;
+  font-size: 13px;
+  border: 1px solid #4a5568;
+  border-radius: 4px;
+  background: #2d3748;
+  color: #e2e8f0;
+  min-width: 120px;
+}
+
+.style-editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  align-items: center;
+}
+
+.style-editor label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.style-editor input[type="color"] {
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #4a5568;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.style-editor input[type="range"] {
+  width: 80px;
+}
+
+.lobby-players {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px 0;
+  font-size: 14px;
+}
+
+.lobby-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.scoreboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.scoreboard-table th,
+.scoreboard-table td {
+  padding: 6px 12px;
+  text-align: left;
+  border-bottom: 1px solid #4a5568;
+}
+
+.scoreboard-table th {
+  color: #a0aec0;
 }

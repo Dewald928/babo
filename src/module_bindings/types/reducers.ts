@@ -7,12 +7,20 @@ import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
 import MoveInputReducer from "../move_input_reducer";
+import SelectWeaponReducer from "../select_weapon_reducer";
 import SendMessageReducer from "../send_message_reducer";
 import SetNameReducer from "../set_name_reducer";
+import SetReadyReducer from "../set_ready_reducer";
+import SetStyleReducer from "../set_style_reducer";
 import ShootReducer from "../shoot_reducer";
+import StartRoundReducer from "../start_round_reducer";
 
 export type MoveInputParams = __Infer<typeof MoveInputReducer>;
+export type SelectWeaponParams = __Infer<typeof SelectWeaponReducer>;
 export type SendMessageParams = __Infer<typeof SendMessageReducer>;
 export type SetNameParams = __Infer<typeof SetNameReducer>;
+export type SetReadyParams = __Infer<typeof SetReadyReducer>;
+export type SetStyleParams = __Infer<typeof SetStyleReducer>;
 export type ShootParams = __Infer<typeof ShootReducer>;
+export type StartRoundParams = __Infer<typeof StartRoundReducer>;
 

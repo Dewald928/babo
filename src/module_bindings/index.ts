@@ -35,13 +35,18 @@ import {
 
 // Import all reducer arg schemas
 import MoveInputReducer from "./move_input_reducer";
+import SelectWeaponReducer from "./select_weapon_reducer";
 import SendMessageReducer from "./send_message_reducer";
 import SetNameReducer from "./set_name_reducer";
+import SetReadyReducer from "./set_ready_reducer";
+import SetStyleReducer from "./set_style_reducer";
 import ShootReducer from "./shoot_reducer";
+import StartRoundReducer from "./start_round_reducer";
 
 // Import all procedure arg schemas
 
 // Import all table schema definitions
+import GameStateRow from "./game_state_table";
 import MessageRow from "./message_table";
 import PlayerRow from "./player_table";
 import SpawnPointRow from "./spawn_point_table";
@@ -52,6 +57,17 @@ import WallRow from "./wall_table";
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
+  gameState: __table({
+    name: 'game_state',
+    indexes: [
+      { name: 'id', algorithm: 'btree', columns: [
+        'id',
+      ] },
+    ],
+    constraints: [
+      { name: 'game_state_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, GameStateRow),
   message: __table({
     name: 'message',
     indexes: [
@@ -108,9 +124,13 @@ const tablesSchema = __schema({
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
   __reducerSchema("move_input", MoveInputReducer),
+  __reducerSchema("select_weapon", SelectWeaponReducer),
   __reducerSchema("send_message", SendMessageReducer),
   __reducerSchema("set_name", SetNameReducer),
+  __reducerSchema("set_ready", SetReadyReducer),
+  __reducerSchema("set_style", SetStyleReducer),
   __reducerSchema("shoot", ShootReducer),
+  __reducerSchema("start_round", StartRoundReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */
