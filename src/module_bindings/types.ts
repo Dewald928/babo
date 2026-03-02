@@ -8,18 +8,54 @@ import {
   t as __t,
   type AlgebraicTypeType as __AlgebraicTypeType,
   type Infer as __Infer,
-} from 'spacetimedb';
+} from "spacetimedb";
 
-export const Message = __t.object('Message', {
+export const Message = __t.object("Message", {
   sender: __t.identity(),
   sent: __t.timestamp(),
   text: __t.string(),
 });
 export type Message = __Infer<typeof Message>;
 
-export const User = __t.object('User', {
+export const Player = __t.object("Player", {
+  identity: __t.identity(),
+  x: __t.f32(),
+  y: __t.f32(),
+  rotation: __t.f32(),
+  hp: __t.i32(),
+  alive: __t.bool(),
+  invulnUntil: __t.option(__t.timestamp()),
+  name: __t.option(__t.string()),
+});
+export type Player = __Infer<typeof Player>;
+
+export const RespawnJob = __t.object("RespawnJob", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  identity: __t.identity(),
+});
+export type RespawnJob = __Infer<typeof RespawnJob>;
+
+export const SpawnPoint = __t.object("SpawnPoint", {
+  id: __t.u64(),
+  x: __t.f32(),
+  y: __t.f32(),
+});
+export type SpawnPoint = __Infer<typeof SpawnPoint>;
+
+export const User = __t.object("User", {
   identity: __t.identity(),
   name: __t.option(__t.string()),
   online: __t.bool(),
 });
 export type User = __Infer<typeof User>;
+
+export const Wall = __t.object("Wall", {
+  id: __t.u64(),
+  x: __t.f32(),
+  y: __t.f32(),
+  width: __t.f32(),
+  height: __t.f32(),
+});
+export type Wall = __Infer<typeof Wall>;
+

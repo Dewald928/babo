@@ -6,16 +6,17 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "format": "prettier . --write --ignore-path ../../.prettierignore",
-    "lint": "eslint . && prettier . --check --ignore-path ../../.prettierignore",
+    "format": "prettier . --write --ignore-path .prettierignore",
+    "lint": "eslint . && prettier . --check --ignore-path .prettierignore",
     "preview": "vite preview",
     "test": "vitest run",
-    "generate": "cargo run -p gen-bindings -- --out-dir src/module_bindings --module-path spacetimedb && prettier --write src/module_bindings",
+    "generate": "cargo run -p gen-bindings -- --out-dir src/module_bindings --module-path spacetimedb && prettier --write src/module_bindings --ignore-path .prettierignore",
     "spacetime:generate": "spacetime generate --lang typescript --out-dir src/module_bindings --module-path spacetimedb",
-    "spacetime:publish:local": "spacetime publish --module-path server --server local",
-    "spacetime:publish": "spacetime publish --module-path server --server maincloud"
+    "spacetime:publish:local": "spacetime publish --module-path spacetimedb --server local",
+    "spacetime:publish": "spacetime publish --module-path spacetimedb --server maincloud"
   },
   "dependencies": {
+    "phaser": "^3.80.0",
     "spacetimedb": "^2.0.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
